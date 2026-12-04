@@ -196,12 +196,17 @@ describe("POST /api/summarize", () => {
       },
     }));
 
-    const pending = POST(postSummary(summaryBody, { signal: controller.signal }));
+    // Keep the request reachable until the response settles, as a real server does.
+    // undici's Request follows the init signal through a weak reference, so an
+    // unreferenced request can be garbage-collected and stop forwarding the abort.
+    const req = postSummary(summaryBody, { signal: controller.signal });
+    const pending = POST(req);
     await vi.waitFor(() => expect(streamText).toHaveBeenCalled());
     const signal = streamText.mock.calls[0]?.[0]?.abortSignal as AbortSignal;
     expect(signal.aborted).toBe(false);
     controller.abort();
     const res = await pending;
+    expect(req.signal.aborted).toBe(true);
     expect(res.status).toBe(499);
     expect(signal.aborted).toBe(true);
     const body = await res.json();
