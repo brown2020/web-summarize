@@ -1,0 +1,9 @@
+{
+  "checks": [
+    {
+      "method": "POST",
+      "path": "/api/summarize",
+      "body": {}
+    }
+  ]
+}
