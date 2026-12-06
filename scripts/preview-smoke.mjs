@@ -101,7 +101,10 @@ try {
   const token = sj.idToken;
   results.push({ kind: "setup", name: "Firebase sign-in", ok: Boolean(token), detail: token ? "ID token issued" : (sj.error?.message || `HTTP ${si.status}`) });
   if (!token) { fail("Firebase sign-in failed for E2E_EMAIL"); finish(); }
-  const vars = { ID_TOKEN: token, UID: sj.localId };
+  // Same header and claims as the real token, but a broken signature: only
+  // signature verification can reject it.
+  const [th, tp, ts] = token.split(".");
+  const vars = { ID_TOKEN: token, UID: sj.localId, TAMPERED_ID_TOKEN: `${th}.${tp}.${[...ts].reverse().join("")}` };
 
   if (cfg.session) {
     const res = await call(cfg.session.path, { method: cfg.session.method || "POST", body: fill(cfg.session.body, vars), token: cfg.session.bearer ? token : undefined, headers: fill(cfg.session.headers, vars) });

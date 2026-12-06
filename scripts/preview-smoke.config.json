@@ -1,9 +1,39 @@
 {
   "checks": [
     {
+      "note": "token accepted, then input validated",
       "method": "POST",
       "path": "/api/summarize",
-      "body": {}
+      "body": { "document": "", "language": "english", "modelName": "gemini-4-argon", "numWords": 10 },
+      "expect": [400],
+      "contains": "Document content is required",
+      "signedOut": [401],
+      "signedOutContains": "Authentication required"
+    },
+    {
+      "note": "live summary streamed",
+      "method": "POST",
+      "path": "/api/summarize",
+      "body": {
+        "document": "The preview smoke test signs in with a shared test account, calls the summary route on the Vercel preview of each dev commit, and checks that signed-out and forged requests are rejected.",
+        "language": "english",
+        "modelName": "gemini-4-argon",
+        "numWords": 10
+      },
+      "expect": [200],
+      "signedOut": [401],
+      "signedOutContains": "Authentication required"
+    },
+    {
+      "note": "tampered token signature rejected",
+      "method": "POST",
+      "path": "/api/summarize",
+      "auth": "none",
+      "headers": { "authorization": "Bearer {{TAMPERED_ID_TOKEN}}" },
+      "body": { "document": "", "language": "english", "modelName": "gemini-4-argon", "numWords": 10 },
+      "expect": [401],
+      "contains": "Authentication required",
+      "signedOut": false
     }
   ]
 }

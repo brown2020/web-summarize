@@ -32,6 +32,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SHA: ${{ github.sha }}
+          BRANCH: ${{ github.ref_name }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: |
           set -euo pipefail
           url=""
@@ -51,6 +53,25 @@ jobs:
               fi
             done
             [ -n "$url" ] && break
+            # Some Vercel projects post only a "Vercel" commit status, whose target is
+            # the dashboard (https://vercel.com/<team>/<project>/<deployment id>).
+            # Use the branch alias, but only once it serves this exact deployment.
+            st=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${{ github.repository }}/commits/$SHA/status")
+            vstate=$(printf '%s' "$st" | jq -r '[.statuses[]? | select(.context == "Vercel")][0].state // empty')
+            vtarget=$(printf '%s' "$st" | jq -r '[.statuses[]? | select(.context == "Vercel")][0].target_url // empty')
+            if [ "$vstate" = "failure" ] || [ "$vstate" = "error" ]; then
+              echo "Vercel preview deployment for $SHA failed" >&2; exit 1
+            fi
+            if [ "$vstate" = "success" ]; then
+              IFS=/ read -r _ _ _ team project dpl <<< "$vtarget"
+              branch=$(printf '%s' "$BRANCH" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g')
+              alias="https://${project}-git-${branch}-${team}.vercel.app"
+              if [ -n "$team" ] && [ -n "$project" ] && [ -n "$dpl" ] &&
+                curl -sS --max-time 30 ${VERCEL_AUTOMATION_BYPASS_SECRET:+-H "x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET"} "$alias/" | grep -q "dpl_${dpl}"; then
+                url="$alias"; break
+              fi
+            fi
             sleep 15
           done
           [ -n "$url" ] || { echo "Timed out waiting for a Vercel preview of $SHA" >&2; exit 1; }
